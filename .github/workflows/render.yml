@@ -1,0 +1,99 @@
+name: RenderFarm
+
+# Split a cpp-3d-styles frame range across parallel GitHub Actions runners.
+# Default run = the Kaggle comparison workload: frames 36..55 (20 frames) at 1024 wide.
+on:
+  workflow_dispatch:
+    inputs:
+      start_frame:
+        description: "First frame number"
+        required: true
+        default: "36"
+      total_frames:
+        description: "How many consecutive frames to render"
+        required: true
+        default: "20"
+      chunks:
+        description: "Parallel jobs to split across (max 20 run at once on free public repos)"
+        required: true
+        default: "20"
+      width:
+        description: "Frame width in pixels (must be a multiple of 16)"
+        required: true
+        default: "1024"
+      fps:
+        description: "Playback frame rate for the assembled MP4"
+        required: true
+        default: "24"
+
+permissions:
+  contents: read
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.make.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: make
+        run: |
+          python3 scripts/make_matrix.py \
+            --start "${{ inputs.start_frame }}" \
+            --total "${{ inputs.total_frames }}" \
+            --chunks "${{ inputs.chunks }}" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  render:
+    needs: prep
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.prep.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and render chunk
+        run: |
+          bash scripts/render_chunk.sh \
+            "${{ matrix.start }}" "${{ matrix.count }}" "${{ inputs.width }}" "${{ matrix.chunk }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: |
+            frames/*.png
+            timing-${{ matrix.chunk }}.txt
+          retention-days: 7
+          if-no-files-found: error
+
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: all
+      - name: Assemble MP4 and timing summary
+        run: |
+          set -e
+          mkdir -p film_frames
+          find all -name 'f*.png' -exec cp {} film_frames/ \;
+          { echo "=== chunk timings ==="; cat all/*/timing-*.txt; } | tee timings.txt
+          ls film_frames | head -3; ls film_frames | wc -l
+          ffmpeg -hide_banner -loglevel error -y \
+            -framerate "${{ inputs.fps }}" \
+            -start_number "${{ inputs.start_frame }}" \
+            -i film_frames/f%03d.png \
+            -c:v libx264 -pix_fmt yuv420p -crf 16 -preset fast -movflags +faststart \
+            film-${{ inputs.start_frame }}-${{ inputs.total_frames }}f-${{ inputs.width }}w.mp4
+          ls -lh film-*.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film
+          path: |
+            film-*.mp4
+            timings.txt
+          retention-days: 7
+          if-no-files-found: error
