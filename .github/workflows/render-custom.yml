@@ -1,0 +1,120 @@
+name: RenderCustom
+
+# Render an original single-file C++ scene (custom/<name>/main.cpp) whose CLI is:
+#   scene <frame> [width] [height]  -> binary PPM on stdout, 24 fps timeline.
+# Frames are split across parallel runners, converted PPM->PNG with the
+# stdlib-only scripts/ppm2png.py, then assembled into film.mp4.
+on:
+  workflow_dispatch:
+    inputs:
+      src_dir:
+        description: "Folder containing main.cpp"
+        required: true
+        default: "custom/car-bucket"
+      frames:
+        description: "Total frames to render (0..frames-1 at 24 fps)"
+        required: true
+        default: "972"
+      chunks:
+        description: "Parallel jobs to split across (max 20 at once)"
+        required: true
+        default: "20"
+      width:
+        description: "Frame width in pixels"
+        required: true
+        default: "1024"
+      height:
+        description: "Frame height in pixels"
+        required: true
+        default: "576"
+
+permissions:
+  contents: read
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.make.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: make
+        run: |
+          python3 scripts/make_matrix.py \
+            --start 0 \
+            --total "${{ inputs.frames }}" \
+            --chunks "${{ inputs.chunks }}" >> "$GITHUB_OUTPUT"
+
+  render:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.prep.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile scene and render chunk
+        run: |
+          set -e
+          mkdir -p frames
+          T0=$(date +%s)
+          g++ -std=c++20 -O3 -pthread "${{ inputs.src_dir }}/main.cpp" -o scene_bin
+          COMPILE_S=$(( $(date +%s) - T0 ))
+          T1=$(date +%s)
+          for ((i = 0; i < ${{ matrix.count }}; i++)); do
+            f=$(( ${{ matrix.start }} + i ))
+            ./scene_bin "$f" "${{ inputs.width }}" "${{ inputs.height }}" > frame.ppm
+            python3 scripts/ppm2png.py frame.ppm "$(printf 'frames/f%03d.png' "$f")"
+          done
+          RENDER_S=$(( $(date +%s) - T1 ))
+          {
+            echo "chunk=${{ matrix.chunk }} start=${{ matrix.start }} count=${{ matrix.count }}"
+            echo "compile_s=$COMPILE_S render_s=$RENDER_S cpus=$(nproc) machine=$(uname -m)"
+          } | tee "timing-${{ matrix.chunk }}.txt"
+          ls frames | head -3; ls frames | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: |
+            frames/*.png
+            timing-${{ matrix.chunk }}.txt
+          retention-days: 7
+          if-no-files-found: error
+
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: all
+          merge-multiple: true
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+      - name: Assemble film.mp4 from PNG sequence
+        run: |
+          set -e
+          { cat all/timing-*.txt; } > timings-raw.txt 2>/dev/null || true
+          sort -t= -k2 -n timings-raw.txt > timings.txt || cp timings-raw.txt timings.txt
+          cat timings.txt
+          ls all/*.png | head -3; ls all/*.png | wc -l
+          ffmpeg -hide_banner -loglevel error -y \
+            -framerate 24 -start_number 0 -i all/f%03d.png \
+            -c:v libx264 -pix_fmt yuv420p -crf 16 -preset fast -movflags +faststart film.mp4
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames \
+            -show_entries format=duration -of csv=p=0 film.mp4
+          ls -lh film.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film
+          path: |
+            film.mp4
+            timings.txt
+          retention-days: 7
+          if-no-files-found: error
