@@ -75,6 +75,10 @@ jobs:
         with:
           pattern: chunk-*
           path: all
+      - name: Install ffmpeg (not on ubuntu-latest anymore)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
       - name: Assemble MP4 and timing summary
         run: |
           set -e

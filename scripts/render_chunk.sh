@@ -22,7 +22,7 @@ for ((i = 0; i < COUNT; i++)); do
   ./work/lamp "$f" "$WIDTH" > work/frame.ppm
   render_ms=$(( render_ms + $(now_ms) - t0 ))
   name=$(printf 'f%03d.png' "$f")
-  ffmpeg -hide_banner -loglevel error -y -i work/frame.ppm "frames/$name"
+  python3 scripts/ppm2png.py work/frame.ppm "frames/$name"
 done
 
 per_frame_ms=$(( COUNT > 0 ? render_ms / COUNT : 0 ))
