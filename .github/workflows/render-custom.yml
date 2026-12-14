@@ -103,9 +103,11 @@ jobs:
           { cat all/timing-*.txt; } > timings-raw.txt 2>/dev/null || true
           sort -t= -k2 -n timings-raw.txt > timings.txt || cp timings-raw.txt timings.txt
           cat timings.txt
-          ls all/*.png | head -3; ls all/*.png | wc -l
+          PNGDIR=$(dirname "$(find all -name 'f000.png' | head -1)")
+          echo "png dir: $PNGDIR"
+          ls "$PNGDIR"/*.png | head -3; ls "$PNGDIR"/*.png | wc -l
           ffmpeg -hide_banner -loglevel error -y \
-            -framerate 24 -start_number 0 -i all/f%03d.png \
+            -framerate 24 -start_number 0 -i "$PNGDIR/f%03d.png" \
             -c:v libx264 -pix_fmt yuv420p -crf 16 -preset fast -movflags +faststart film.mp4
           ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames \
             -show_entries format=duration -of csv=p=0 film.mp4
