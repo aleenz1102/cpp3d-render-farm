@@ -1,0 +1,124 @@
+name: RenderStudy
+
+# Render one cpp-3d-styles study (studies/<name>/run.sh) split across parallel
+# runners, then concatenate the chunk MP4s into a single film artifact.
+# The study tool (print_study.py or render.py) shares the same CLI:
+#   run.sh --start S --frames N --width W --crf C --output OUT.mp4
+on:
+  workflow_dispatch:
+    inputs:
+      study_dir:
+        description: "Study folder in this repo"
+        required: true
+        default: "studies/study-503"
+      frames:
+        description: "Total frames to render (scenes are authored at 144 = 6 s)"
+        required: true
+        default: "144"
+      chunks:
+        description: "Parallel jobs to split across (max 20 at once)"
+        required: true
+        default: "12"
+      width:
+        description: "Frame width (multiple of 32; height follows 16:9)"
+        required: true
+        default: "1024"
+      crf:
+        description: "x264 quality for chunks, 0-51 (lower = bigger)"
+        required: true
+        default: "16"
+
+permissions:
+  contents: read
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.make.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: make
+        run: |
+          python3 scripts/make_matrix.py \
+            --start 0 \
+            --total "${{ inputs.frames }}" \
+            --chunks "${{ inputs.chunks }}" >> "$GITHUB_OUTPUT"
+
+  render:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.prep.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg and clang++ shim (studies call clang++; g++ is C++20-complete here)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          printf '#!/bin/sh\nexec /usr/bin/g++ "$@"\n' | sudo tee /usr/local/bin/clang++ > /dev/null
+          sudo chmod +x /usr/local/bin/clang++
+      - name: Render chunk
+        run: |
+          set -e
+          T0=$(date +%s)
+          cd "${{ inputs.study_dir }}"
+          bash run.sh \
+            --start "${{ matrix.start }}" \
+            --frames "${{ matrix.count }}" \
+            --width "${{ inputs.width }}" \
+            --crf "${{ inputs.crf }}" \
+            --output "$GITHUB_WORKSPACE/chunk-${{ matrix.chunk }}.mp4"
+          ls -lh "$GITHUB_WORKSPACE/chunk-${{ matrix.chunk }}.mp4"
+          ffprobe -v error -show_entries format=duration -of csv=p=0 "$GITHUB_WORKSPACE/chunk-${{ matrix.chunk }}.mp4"
+          {
+            echo "chunk=${{ matrix.chunk }} start=${{ matrix.start }} count=${{ matrix.count }}"
+            echo "wall_s=$(( $(date +%s) - T0 )) cpus=$(nproc) machine=$(uname -m)"
+          } | tee "$GITHUB_WORKSPACE/timing-${{ matrix.chunk }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: |
+            chunk-${{ matrix.chunk }}.mp4
+            timing-${{ matrix.chunk }}.txt
+          retention-days: 7
+          if-no-files-found: error
+
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: all
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+      - name: Concatenate chunks into film.mp4
+        run: |
+          set -e
+          find all -name 'timing-*.txt' -exec cat {} + | sort -t= -k2 -n | tee timings.txt || true
+          : > concat.txt
+          for d in $(ls -d all/chunk-* | sort -t- -k2 -n); do
+            echo "file=$PWD/$d/chunk-${d##*-}.mp4" >> concat.txt
+          done
+          cat concat.txt
+          ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i concat.txt \
+            -c:v libx264 -pix_fmt yuv420p -crf 16 -preset fast -movflags +faststart film.mp4
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames \
+            -show_entries format=duration -of csv=p=0 film.mp4
+          ls -lh film.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film
+          path: |
+            film.mp4
+            timings.txt
+          retention-days: 7
+          if-no-files-found: error

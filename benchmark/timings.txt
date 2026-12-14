@@ -1,0 +1,61 @@
+=== chunk timings ===
+chunk=0 start=36 count=1 width=1024
+compile_ms=3905 render_ms=749 per_frame_ms=749
+cpus=4 machine=x86_64
+chunk=1 start=37 count=1 width=1024
+compile_ms=1467 render_ms=582 per_frame_ms=582
+cpus=4 machine=x86_64
+chunk=10 start=46 count=1 width=1024
+compile_ms=4176 render_ms=617 per_frame_ms=617
+cpus=4 machine=x86_64
+chunk=11 start=47 count=1 width=1024
+compile_ms=2659 render_ms=725 per_frame_ms=725
+cpus=4 machine=x86_64
+chunk=12 start=48 count=1 width=1024
+compile_ms=4865 render_ms=571 per_frame_ms=571
+cpus=4 machine=x86_64
+chunk=13 start=49 count=1 width=1024
+compile_ms=1202 render_ms=558 per_frame_ms=558
+cpus=4 machine=x86_64
+chunk=14 start=50 count=1 width=1024
+compile_ms=3089 render_ms=536 per_frame_ms=536
+cpus=4 machine=x86_64
+chunk=15 start=51 count=1 width=1024
+compile_ms=1047 render_ms=509 per_frame_ms=509
+cpus=4 machine=x86_64
+chunk=16 start=52 count=1 width=1024
+compile_ms=2079 render_ms=748 per_frame_ms=748
+cpus=4 machine=x86_64
+chunk=17 start=53 count=1 width=1024
+compile_ms=4670 render_ms=570 per_frame_ms=570
+cpus=4 machine=x86_64
+chunk=18 start=54 count=1 width=1024
+compile_ms=5807 render_ms=615 per_frame_ms=615
+cpus=4 machine=x86_64
+chunk=19 start=55 count=1 width=1024
+compile_ms=3315 render_ms=542 per_frame_ms=542
+cpus=4 machine=x86_64
+chunk=2 start=38 count=1 width=1024
+compile_ms=3804 render_ms=781 per_frame_ms=781
+cpus=4 machine=x86_64
+chunk=3 start=39 count=1 width=1024
+compile_ms=2685 render_ms=736 per_frame_ms=736
+cpus=4 machine=x86_64
+chunk=4 start=40 count=1 width=1024
+compile_ms=5997 render_ms=585 per_frame_ms=585
+cpus=4 machine=x86_64
+chunk=5 start=41 count=1 width=1024
+compile_ms=2336 render_ms=760 per_frame_ms=760
+cpus=4 machine=x86_64
+chunk=6 start=42 count=1 width=1024
+compile_ms=3269 render_ms=599 per_frame_ms=599
+cpus=4 machine=x86_64
+chunk=7 start=43 count=1 width=1024
+compile_ms=3218 render_ms=590 per_frame_ms=590
+cpus=4 machine=x86_64
+chunk=8 start=44 count=1 width=1024
+compile_ms=3735 render_ms=718 per_frame_ms=718
+cpus=4 machine=x86_64
+chunk=9 start=45 count=1 width=1024
+compile_ms=7004 render_ms=600 per_frame_ms=600
+cpus=4 machine=x86_64

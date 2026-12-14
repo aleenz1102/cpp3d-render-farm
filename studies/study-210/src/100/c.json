@@ -1,0 +1,10 @@
+{
+  "style": "Contours of sunlight",
+  "title": "An Hour for the Sundial",
+  "action": "A tower steals the winter sun from a brass sundial until its central bay slides down to admit one blade of light.",
+  "mechanism": "Combine fifteen shadow maps along a fixed sun arc with ray tests against the changing tower. Step the lit fraction into lapis and honey bands on the stone.",
+  "risk": "Watch the tracery of branches and the edges of the slit for aliasing during the move.",
+  "poster": 103,
+  "control": "STUDY_CONTROL=1 shows the instantaneous cast shadow on plain alabaster.",
+  "transfer": "Track the patches of a greenhouse floor that stay warm as a stand of trees grows."
+}
