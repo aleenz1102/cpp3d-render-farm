@@ -103,10 +103,11 @@ jobs:
       - name: Concatenate chunks into film.mp4
         run: |
           set -e
-          find all -name 'timing-*.txt' -exec cat {} + | sort -t= -k2 -n | tee timings.txt || true
+          { cat all/*/timing-*.txt; } > timings-raw.txt 2>/dev/null || true
+          sort -t= -k2 -n timings-raw.txt > timings.txt || cp timings-raw.txt timings.txt
           : > concat.txt
           for d in $(ls -d all/chunk-* | sort -t- -k2 -n); do
-            echo "file=$PWD/$d/chunk-${d##*-}.mp4" >> concat.txt
+            printf "file '%s/%s/chunk-%s.mp4'\n" "$PWD" "$d" "${d##*-}" >> concat.txt
           done
           cat concat.txt
           ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i concat.txt \
